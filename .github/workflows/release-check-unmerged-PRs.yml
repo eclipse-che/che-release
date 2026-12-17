@@ -34,7 +34,7 @@ jobs:
           versionNext="${VER_X}.${NEXT}"
           releaseVersionString="|${{ github.event.inputs.version }}|${versionNext}"
         fi
-        grepString="chore: Bump to |release${releaseVersionString}"
+        grepString="chore: Bump to |chore\(release\): Bump to |release${releaseVersionString}"
         echo "Searching for open pull requests that match '$grepString' ..."
         foundPRs=0
         for d in $(yq -r '.[][]|select(.useCheReleaseLifecycle==true)|.url' .repositories.yaml | sed -r -e "s#https://github.com/##" -e "s#/\$##"); do

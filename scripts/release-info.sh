@@ -25,7 +25,9 @@ usage() {
     echo "  version    Version in format X.Y.Z (e.g., 7.120.0)"
     echo "  --debug    Show detailed API call information"
     echo ""
-    echo "Example: $0 7.120.0"
+    echo "Environment Variables:"
+    echo "  GITHUB_TOKEN    GitHub personal access token or organization bot token"
+    echo "                  Required for API access to check release status"
     exit 1
 }
 
@@ -477,25 +479,61 @@ fi
 validate_version "$VERSION"
 BRANCH=$(calculate_branch "$VERSION")
 
-# Check tokens
-if [[ -z "${CHE_BOT_GITHUB_TOKEN:-}" ]]; then
-    echo "[ERROR] CHE_BOT_GITHUB_TOKEN is not set" >&2
-    echo "Set it with: export CHE_BOT_GITHUB_TOKEN=<your-token>" >&2
+# Check token availability
+check_token=$(get_github_token)
+if [[ -z "$check_token" ]]; then
+    echo "[ERROR] No GitHub token available" >&2
+    echo "Set one of: GITHUB_TOKEN, CHE_BOT_GITHUB_TOKEN, or CHE_INCUBATOR_BOT_GITHUB_TOKEN" >&2
     exit 1
 fi
 
-if [[ -z "${CHE_INCUBATOR_BOT_GITHUB_TOKEN:-}" ]]; then
-    echo "[WARN] CHE_INCUBATOR_BOT_GITHUB_TOKEN is not set, using CHE_BOT_GITHUB_TOKEN for all repos" >&2
-    export CHE_INCUBATOR_BOT_GITHUB_TOKEN="$CHE_BOT_GITHUB_TOKEN"
-fi
+# Validate token by checking rate limit
+debug_log "Validating GitHub token..."
+remaining=$(check_rate_limit "$check_token")
+rate_limit_status=$?
 
-# Check rate limit
-remaining=$(check_rate_limit "$CHE_BOT_GITHUB_TOKEN") || true
-if [[ "$remaining" == "0" ]]; then
+if [[ "$remaining" == "unknown" ]] || [[ $rate_limit_status -ne 0 && "$remaining" != "0" ]]; then
+    echo "[ERROR] Failed to authenticate with GitHub API" >&2
+    echo "One of the provided tokens (GITHUB_TOKEN, CHE_BOT_GITHUB_TOKEN, or CHE_INCUBATOR_BOT_GITHUB_TOKEN) may be invalid or expired" >&2
+    exit 1
+elif [[ "$remaining" == "0" ]]; then
     echo "[ERROR] GitHub API rate limit exhausted. Try again later." >&2
     exit 1
-elif [[ "$remaining" != "unknown" ]] && [[ "$remaining" -lt 100 ]]; then
+elif [[ "$remaining" -lt 100 ]]; then
     echo "[WARN] GitHub API rate limit low: ${remaining} requests remaining" >&2
+fi
+
+debug_log "Token validated successfully. Rate limit remaining: ${remaining}"
+
+# Validate repository access with the tokens that will actually be used
+debug_log "Validating repository access..."
+
+# Test CHE_BOT_GITHUB_TOKEN if available (used for eclipse-che repos)
+if [[ -n "${CHE_BOT_GITHUB_TOKEN:-}" ]]; then
+    test_response=$(curl -sSL -w "\n%{http_code}" -H "Authorization: token ${CHE_BOT_GITHUB_TOKEN}" \
+        -H "Accept: application/vnd.github.v3+json" \
+        "https://api.github.com/repos/eclipse-che/che-server" 2>/dev/null || echo -e "\n000")
+    test_http_code=$(echo "$test_response" | tail -n1)
+    if [[ "$test_http_code" != "200" && "$test_http_code" != "301" && "$test_http_code" != "404" ]]; then
+        echo "[ERROR] CHE_BOT_GITHUB_TOKEN cannot access eclipse-che repositories (HTTP $test_http_code)" >&2
+        echo "The token may be invalid, expired, or lack required permissions" >&2
+        exit 1
+    fi
+    debug_log "CHE_BOT_GITHUB_TOKEN validated for eclipse-che repos"
+fi
+
+# Test CHE_INCUBATOR_BOT_GITHUB_TOKEN if available (used for che-incubator repos)
+if [[ -n "${CHE_INCUBATOR_BOT_GITHUB_TOKEN:-}" ]]; then
+    test_response=$(curl -sSL -w "\n%{http_code}" -H "Authorization: token ${CHE_INCUBATOR_BOT_GITHUB_TOKEN}" \
+        -H "Accept: application/vnd.github.v3+json" \
+        "https://api.github.com/repos/che-incubator/chectl" 2>/dev/null || echo -e "\n000")
+    test_http_code=$(echo "$test_response" | tail -n1)
+    if [[ "$test_http_code" != "200" && "$test_http_code" != "301" && "$test_http_code" != "404" ]]; then
+        echo "[ERROR] CHE_INCUBATOR_BOT_GITHUB_TOKEN cannot access che-incubator repositories (HTTP $test_http_code)" >&2
+        echo "The token may be invalid, expired, or lack required permissions" >&2
+        exit 1
+    fi
+    debug_log "CHE_INCUBATOR_BOT_GITHUB_TOKEN validated for che-incubator repos"
 fi
 
 # Parse config
