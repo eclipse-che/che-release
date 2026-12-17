@@ -16,10 +16,10 @@ When the release order is updated, you must ensure that every project is correct
 
 - [make-release.sh](https://github.com/eclipse-che/che-release/blob/main/scripts/make-release.sh) - a release orchestrator script for starting a release - used in [Release - Orchestration](https://github.com/eclipse-che/che-release/actions/workflows/release-orchestrate-overall.yml) workflow.
 
-It is intended to only work with phases that are specifically marked for orchestration with a respective `orchestration: true` field. Note that you can run this script with a custom phase order, e.g. if you are re-running the release, and all projects in phase 1 have already been released, although the script will still perform verification of existence of release artifacts for any preceding phases.
+It is intended to only work with phases that are specifically marked for orchestration with a respective `orchestration: true` field. Note that you can run this script with selected phases (e.g., if you are re-running the release and all projects in phase 1 have already been released). The script processes phases in the order defined in the configuration file, not in the order specified in the `--phases` parameter. The script will still perform verification of existence of release artifacts for any preceding phases.
 - [release-info.sh](https://github.com/eclipse-che/che-release/blob/main/scripts/release-info.sh) - a script, that is useful for monitoring the state of ongoing release. It will collect and print out the information about any associated release artifacts, pull requests and other useful information.
 
-The Che projects that are part of the release cycle are orchestrated into a single action: [Orchestrate Overall Release](https://github.com/eclipse-che/che-release/actions/workflows/release-orchestrate-overall.yml), which runs [make-release.sh](https://github.com/eclipse-che/che-release/blob/main/make-release.sh).
+The Che projects that are part of the release cycle are orchestrated into a single action: [Orchestrate Overall Release](https://github.com/eclipse-che/che-release/actions/workflows/release-orchestrate-overall.yml), which runs [make-release.sh](https://github.com/eclipse-che/che-release/blob/main/scripts/make-release.sh).
 
 
 ## Release Procedure

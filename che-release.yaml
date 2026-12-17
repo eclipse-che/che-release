@@ -206,7 +206,7 @@ release_config:
             - title-pattern: "{version} release"
               target-branch: "{branch}"
               required-for-completion: true
-            - title-pattern: "Copy {version} csv to main"
+            - title-pattern: "chore(release): Copy {version} CSV to main"
               target-branch: main
               required-for-completion: true
 
@@ -246,13 +246,13 @@ release_config:
           branches:
             - publication
           pull-requests:
-            - title-pattern: "chore: Bump to {version} in main"
+            - title-pattern: "chore(release): Bump to {version} in main"
               target-branch: "main"
               required-for-completion: true
-            - title-pattern: "chore: Bump to {branch} in publication-builder"
+            - title-pattern: "chore(release): Bump to {branch} in publication-builder"
               target-branch: "publication-builder"
               required-for-completion: true
-            - title-pattern: "chore: Bump to {version} in {branch}"
+            - title-pattern: "chore(release): Bump to {version} in {branch}"
               target-branch: "{branch}"
               required-for-completion: true
 

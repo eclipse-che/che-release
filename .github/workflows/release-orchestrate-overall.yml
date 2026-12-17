@@ -76,24 +76,24 @@ jobs:
           bash --version
       - name: Release
         run: |
-          CHE_VERSION="${{ github.event.inputs.version }}"
-          echo "CHE_VERSION=${CHE_VERSION}"
-          PHASES="${{ github.event.inputs.phases }}"
-          DRY_RUN="${{ github.event.inputs.dry_run }}"
-
           git config --global user.name "Mykhailo Kuznietsov"
           git config --global user.email "mkuznets@redhat.com"
           export CHE_BOT_GITHUB_TOKEN=${{ secrets.CHE_BOT_GITHUB_TOKEN }}
           export CHE_INCUBATOR_BOT_GITHUB_TOKEN=${{ secrets.CHE_INCUBATOR_BOT_GITHUB_TOKEN }}
+          export CHE_VERSION="${{ github.event.inputs.version }}"
+          export PHASES="${{ github.event.inputs.phases }}"
+          export DRY_RUN="${{ github.event.inputs.dry_run }}"
           set -e
 
-          # Build command with optional parameters
-          CMD="./scripts/make-release.sh -v ${CHE_VERSION}"
+          echo "CHE_VERSION=${CHE_VERSION}"
+
+          # Build argument array safely
+          args=(./scripts/make-release.sh -v "${CHE_VERSION}")
           if [ -n "${PHASES}" ]; then
-            CMD="${CMD} -p ${PHASES}"
+            args+=(-p "${PHASES}")
           fi
           if [ "${DRY_RUN}" = "true" ]; then
-            CMD="${CMD} --dry-run"
+            args+=(--dry-run)
           fi
 
-          eval ${CMD}
+          "${args[@]}"

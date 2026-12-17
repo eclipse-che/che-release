@@ -199,11 +199,26 @@ find_pull_requests() {
     # First try: list recent PRs (fastest, works for recent PRs)
     local api_url="https://api.github.com/repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100"
     local response
-    response=$(curl -sSL -H "Authorization: token ${token}" -H "Accept: application/vnd.github.v3+json" \
-        "$api_url" 2>/dev/null || echo '[]')
+    response=$(curl -sSL -w "\n%{http_code}" -H "Authorization: token ${token}" -H "Accept: application/vnd.github.v3+json" \
+        "$api_url" 2>/dev/null || echo -e "[]\n000")
+
+    local http_code
+    http_code=$(echo "$response" | tail -n1)
+    local body
+    body=$(echo "$response" | sed '$d')
+
+    # Check for API errors
+    if [[ "$http_code" != "200" ]]; then
+        echo "[WARN] Failed to fetch PRs from ${repo} (HTTP ${http_code})" >&2
+        if [[ "$http_code" == "401" ]] || [[ "$http_code" == "403" ]]; then
+            echo "[WARN] Authentication or permission issue - PRs may not be shown" >&2
+        fi
+        echo '[]'
+        return 0
+    fi
 
     local result
-    result=$(echo "$response" | jq -r --arg pattern "$title_pattern" --arg branch "$target_branch" '
+    result=$(echo "$body" | jq -r --arg pattern "$title_pattern" --arg branch "$target_branch" '
         [.[] | select(
             (.title | contains($pattern)) and
             (if $branch != "" then .base.ref == $branch else true end)
@@ -217,7 +232,7 @@ find_pull_requests() {
     ' 2>/dev/null || echo '[]')
 
     # If found, return result
-    if [[ "$(echo "$result" | jq 'length')" -gt 0 ]]; then
+    if [[ "$(echo "$result" | jq 'length' 2>/dev/null || echo 0)" -gt 0 ]]; then
         echo "$result"
         return 0
     fi
@@ -229,10 +244,20 @@ find_pull_requests() {
     search_url="${search_url}+${encoded_pattern}&per_page=10"
 
     local search_response
-    search_response=$(curl -sSL -H "Authorization: token ${token}" -H "Accept: application/vnd.github.v3+json" \
-        "$search_url" 2>/dev/null || echo '{"items":[]}')
+    search_response=$(curl -sSL -w "\n%{http_code}" -H "Authorization: token ${token}" -H "Accept: application/vnd.github.v3+json" \
+        "$search_url" 2>/dev/null || echo -e "{\"items\":[]}\n000")
 
-    echo "$search_response" | jq -r --arg pattern "$title_pattern" --arg branch "$target_branch" '
+    http_code=$(echo "$search_response" | tail -n1)
+    body=$(echo "$search_response" | sed '$d')
+
+    # Check for API errors
+    if [[ "$http_code" != "200" ]]; then
+        echo "[WARN] Failed to search PRs in ${repo} (HTTP ${http_code})" >&2
+        echo '[]'
+        return 0
+    fi
+
+    echo "$body" | jq -r --arg pattern "$title_pattern" --arg branch "$target_branch" '
         [.items[] | select(
             (.title | contains($pattern)) and
             (if $branch != "" then .pull_request.base.ref == $branch else true end)
